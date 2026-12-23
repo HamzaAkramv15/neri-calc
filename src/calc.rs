@@ -865,6 +865,7 @@ impl Ctx {
     pub fn normal() -> Ctx {
         Ctx::default()
     }
+    #[cfg(test)]
     pub fn math() -> Ctx {
         Ctx { math: true, ..Ctx::default() }
     }
@@ -932,6 +933,7 @@ pub fn evaluate(s: &str) -> Result<f64, CalcErr> {
 }
 
 /// выражение → готовая строка ответа
+#[cfg(test)]
 pub fn calc_str(s: &str) -> Result<String, CalcErr> {
     evaluate(s).map(fmt_num)
 }

@@ -110,7 +110,7 @@ pub fn run(v: V) {
     let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
     window.set_app_id("neri-calc");
     window.set_title(v.title());
-    window.set_min_size(Some((340, 480)));
+    window.set_min_size(Some(if v.math() { (crate::view::MATH_W as u32, 520) } else { (340, 480) }));
     window.commit();
     let hidpi = {
         let fm: Option<frac_mgr::WpFractionalScaleManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
@@ -218,6 +218,12 @@ impl App {
                 Fx::Close => self.quit = true,
                 Fx::Copy(text) => neri_px::ui::copy(&text),
                 Fx::SaveHistory => self.save_history(),
+                Fx::SaveState => {
+                    if let Err(e) = crate::state::save(&self.v.settings()) {
+                        eprintln!("neri-calc: settings were not saved: {e}");
+                    }
+                }
+                Fx::MinSize(w, h) => self.window.set_min_size(Some((w as u32, h as u32))),
             }
         }
         let t = self.v.title();
@@ -332,6 +338,7 @@ impl App {
                 46 if c => v.copy(),                      // ctrl+c
                 16 if c => self.quit = true,              // ctrl+q
                 35 if c => v.act(Act::Hist),              // ctrl+h
+                50 if c => v.toggle_mode(),               // ctrl+m: обычный ↔ математика
                 7 if self.mods.shift && !c => v.type_text("^"), // shift+6
                 _ if c => {}
                 _ => {

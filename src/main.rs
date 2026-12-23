@@ -12,6 +12,7 @@ mod hist;
 mod i18n;
 mod pad;
 mod setup;
+mod state;
 mod units;
 mod view;
 
@@ -40,7 +41,7 @@ fn main() {
     neri_px::shed_code_later(15);
     let look = look::Look::load("calc");
     i18n::set(&look.lang);
-    app::run(view::V::new(look, hist::load()));
+    app::run(view::V::new(look, hist::load(), state::load()));
 }
 
 /// offscreen-снимки: калькулятор, ответ, ошибка, история, переводчик
@@ -71,14 +72,16 @@ fn shot(args: &[String]) -> i32 {
     let mut ic = icons::Icons::new("");
     let mut bad = 0;
     let rows = [("2+2", "4"), ("0.1+0.2", "0.3"), ("200+10%", "220"), ("√(9+16)", "5"), ("12×(3+4)", "84"), ("100÷8", "12.5"), ("1÷3", "0.333333333333")];
-    for target in ["calc", "typing", "answer", "error", "history", "empty-history", "convert", "convert-temp", "convert-data"] {
+    for target in ["calc", "typing", "answer", "error", "history", "empty-history", "convert", "convert-temp", "convert-data", "m-trig", "m-log", "m-num", "m-prog", "m-answer", "m-frac", "m-sci", "m-error", "m-vars", "m-history"] {
         let mut hist = vec![];
         for (e, r) in rows.iter() {
             hist.insert(0, hist::Entry { expr: e.to_string(), result: r.to_string() });
         }
-        let mut v = view::V::new(look.clone(), if target == "empty-history" { vec![] } else { hist });
-        v.w = 420;
-        v.h = 640;
+        let math = target.starts_with("m-");
+        let st = state::Settings { math, kpage: match target { "m-log" => 1, "m-num" => 2, "m-prog" => 3, _ => 0 }, ..state::Settings::default() };
+        let mut v = view::V::new(look.clone(), if target == "empty-history" { vec![] } else { hist }, st);
+        v.w = if math { 600 } else { 420 };
+        v.h = if math { 680 } else { 640 };
         match target {
             "typing" => v.pad.input("12×(3.5+4)"),
             "answer" => {
@@ -89,7 +92,7 @@ fn shot(args: &[String]) -> i32 {
                 v.pad.input("5÷0");
                 v.pad.equals();
             }
-            "history" | "empty-history" => v.hist_open = true,
+            "history" | "empty-history" | "m-history" => v.hist_open = true,
             "convert" => {
                 v.act(view::Act::Page(view::Page::Convert));
                 v.conv.pad.input("2.5");
@@ -103,6 +106,42 @@ fn shot(args: &[String]) -> i32 {
                 v.act(view::Act::Page(view::Page::Convert));
                 v.act(view::Act::Cat(3));
                 v.conv.pad.input("1.5");
+            }
+            "m-trig" => v.pad.input("sin(30)+log(1000)"),
+            "m-log" => v.pad.input("logb(8,2)*2"),
+            "m-num" => {
+                v.pad.input("5!+nCr(5,2)");
+                v.pad.equals();
+                v.pad.press("M+");
+            }
+            "m-prog" => v.pad.input("0xFF and 0x3C"),
+            "m-answer" => {
+                v.pad.input("2sin(45)^2+ln(e)");
+                v.pad.equals();
+            }
+            "m-frac" => {
+                v.fmt.mode = calc::FmtMode::Frac;
+                v.act(view::Act::Digits(0));
+                v.pad.input("3/4+1/8");
+            }
+            "m-sci" => {
+                v.fmt.mode = calc::FmtMode::Sci;
+                v.act(view::Act::Digits(0));
+                v.pad.input("6.022e23*2");
+                v.pad.equals();
+            }
+            "m-error" => {
+                v.pad.input("log(0)");
+                v.pad.equals();
+            }
+            "m-vars" => {
+                for l in ["x=5", "f(x)=x^2+1"] {
+                    v.pad.input(l.split('=').next().unwrap_or(""));
+                    v.pad.ctx.run(l).ok();
+                    v.pad.clear();
+                }
+                v.pad.input("f(x)*2");
+                v.pad.equals();
             }
             _ => {}
         }

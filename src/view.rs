@@ -1,10 +1,11 @@
 // Состояние окна калькулятора и его отрисовка. Окно (app.rs) передаёт сюда ввод и забирает эффекты.
 
-use crate::calc::{self, CalcErr};
+use crate::calc::{self, Angle, CalcErr, Fmt};
 use crate::font::{self, PX};
 use crate::gfx::{BoxStyle, R};
 use crate::i18n::tr;
 use crate::pad::Pad;
+use crate::state::Settings;
 use crate::ui::{Cur, Tone};
 use crate::units::{self, Cat, CATS};
 use std::time::Instant;
@@ -15,8 +16,79 @@ pub enum Page {
     Convert,
 }
 
+/// страницы научных клавиш
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KPage {
+    Trig,
+    Log,
+    Num,
+    Prog,
+}
+
+pub const KPAGES: [KPage; 4] = [KPage::Trig, KPage::Log, KPage::Num, KPage::Prog];
+
+impl KPage {
+    pub fn id(self) -> u8 {
+        KPAGES.iter().position(|p| *p == self).unwrap_or(0) as u8
+    }
+    pub fn from_id(i: u8) -> KPage {
+        KPAGES.get(i as usize).copied().unwrap_or(KPage::Trig)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            KPage::Trig => "углы",
+            KPage::Log => "лог",
+            KPage::Num => "числа",
+            KPage::Prog => "биты",
+        }
+    }
+}
+
+pub type Key = (&'static str, &'static str);
+
+/// пять рядов по четыре клавиши: подпись, что вводит
+pub fn math_keys(p: KPage) -> [[Key; 4]; 5] {
+    match p {
+        KPage::Trig => [
+            [("sin", "sin("), ("cos", "cos("), ("tan", "tan("), ("π", "π")],
+            [("asin", "asin("), ("acos", "acos("), ("atan", "atan("), ("e", "e")],
+            [("sinh", "sinh("), ("cosh", "cosh("), ("tanh", "tanh("), ("τ", "τ")],
+            [("φ", "φ"), ("c", "c"), ("g", "g"), ("ans", "ans")],
+            [("x", "x"), ("set", "SET"), (",", ","), ("y", "y")],
+        ],
+        KPage::Log => [
+            [("ln", "ln("), ("log", "log("), ("log2", "log2("), ("logb", "logb(")],
+            [("exp", "exp("), ("10^x", "10^"), ("e^x", "e^"), ("x^y", "^")],
+            [("x^2", "^2"), ("x^3", "^3"), ("1/x", "1/("), ("abs", "abs(")],
+            [("cbrt", "cbrt("), ("nroot", "nthroot("), ("n!", "!"), ("sign", "sign(")],
+            [("x", "x"), ("set", "SET"), (",", ","), ("ans", "ans")],
+        ],
+        KPage::Num => [
+            [("abs", "abs("), ("floor", "floor("), ("ceil", "ceil("), ("round", "round(")],
+            [("mod", "mod"), ("gcd", "gcd("), ("lcm", "lcm("), ("%", "%")],
+            [("nCr", "ncr("), ("nPr", "npr("), ("n!", "!"), ("1/x", "1/(")],
+            [("M+", "M+"), ("M-", "M-"), ("MR", "MR"), ("MC", "MC")],
+            [("x", "x"), ("set", "SET"), (",", ","), ("ans", "ans")],
+        ],
+        KPage::Prog => [
+            [("0x", "0x"), ("0b", "0b"), ("0o", "0o"), (",", ",")],
+            [("A", "A"), ("B", "B"), ("C", "C"), ("D", "D")],
+            [("E", "E"), ("F", "F"), ("and", "and"), ("or", "or")],
+            [("xor", "xor"), ("not", "not("), ("shl", "shl"), ("shr", "shr")],
+            [("mod", "mod"), ("x", "x"), ("set", "SET"), ("ans", "ans")],
+        ],
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
+    Mode(bool),
+    KPage(KPage),
+    Angle,
+    Format,
+    Digits(i8),
+    /// клавиша научного блока: что вводит
+    MKey(&'static str),
     Block,
     Bg,
     /// кнопка клавиатуры: что вводит (или команда C, <, =)
@@ -45,6 +117,9 @@ pub enum Fx {
     Close,
     Copy(String),
     SaveHistory,
+    SaveState,
+    /// окно просит такой минимальный размер
+    MinSize(i32, i32),
 }
 
 pub struct Conv {
@@ -65,6 +140,9 @@ pub struct V {
     pub ptr: Option<(f64, f64)>,
     pub toast: Option<(String, Instant)>,
     pub fx: Vec<Fx>,
+    pub kpage: KPage,
+    pub angle: Angle,
+    pub fmt: Fmt,
 }
 
 /// клавиши: подпись, что вводит, тон
@@ -78,8 +156,8 @@ const KEYS: [[(&str, &str, Tone); 4]; 6] = [
 ];
 
 impl V {
-    pub fn new(look: crate::look::Look, hist: Vec<crate::hist::Entry>) -> V {
-        V {
+    pub fn new(look: crate::look::Look, hist: Vec<crate::hist::Entry>, st: Settings) -> V {
+        let mut v = V {
             look,
             pad: Pad::new(hist),
             page: Page::Calc,
@@ -91,7 +169,50 @@ impl V {
             ptr: None,
             toast: None,
             fx: vec![],
+            kpage: KPage::from_id(st.kpage),
+            angle: st.angle,
+            fmt: Fmt { mode: st.fmt, digits: st.digits },
+        };
+        v.pad.set_math(st.math);
+        v.sync_pad();
+        if st.math {
+            v.w = 600;
         }
+        v
+    }
+
+    pub fn math(&self) -> bool {
+        self.pad.math()
+    }
+
+    pub fn settings(&self) -> Settings {
+        Settings { math: self.math(), kpage: self.kpage.id(), angle: self.angle, fmt: self.fmt.mode, digits: self.fmt.digits }
+    }
+
+    /// угол и вид чисел для блокнота: в обычном режиме — стандартные
+    fn sync_pad(&mut self) {
+        self.pad.ctx.angle = self.angle;
+        self.conv.pad.ctx.angle = self.angle;
+        self.pad.fmt = if self.math() { self.fmt } else { Fmt::default() };
+    }
+
+    pub fn set_math(&mut self, on: bool) {
+        if on == self.math() {
+            return;
+        }
+        self.pad.set_math(on);
+        self.hist_open = false;
+        self.sync_pad();
+        self.fx.push(Fx::SaveState);
+        self.fx.push(if on { Fx::MinSize(MATH_W, 520) } else { Fx::MinSize(340, 480) });
+        if on && self.w < MATH_W {
+            self.w = MATH_W;
+        }
+    }
+
+    pub fn toggle_mode(&mut self) {
+        let on = !self.math();
+        self.set_math(on);
     }
 
     pub fn title(&self) -> String {
@@ -127,7 +248,12 @@ impl V {
         match self.page {
             Page::Calc => {
                 if s == "=" {
-                    self.pad.equals();
+                    // в «математике» после имени «=» — присваивание, иначе — ответ
+                    if self.pad.can_assign() {
+                        self.pad.input_eq();
+                    } else {
+                        self.pad.equals();
+                    }
                 } else {
                     self.pad.input(s);
                 }
@@ -262,6 +388,30 @@ impl V {
                 }
             }
             Act::Close => self.fx.push(Fx::Close),
+            Act::Mode(on) => self.set_math(on),
+            Act::KPage(p) => {
+                self.kpage = p;
+                self.fx.push(Fx::SaveState);
+            }
+            Act::Angle => {
+                self.angle = self.angle.next();
+                self.sync_pad();
+                self.fx.push(Fx::SaveState);
+            }
+            Act::Format => {
+                self.fmt.mode = self.fmt.mode.next();
+                self.sync_pad();
+                self.fx.push(Fx::SaveState);
+            }
+            Act::Digits(d) => {
+                self.fmt.digits = (self.fmt.digits as i32 + d as i32).clamp(1, 15) as u8;
+                self.sync_pad();
+                self.fx.push(Fx::SaveState);
+            }
+            Act::MKey(k) => {
+                self.pad.press(k);
+                self.after_pad();
+            }
             Act::Block | Act::Bg => {}
         }
     }
@@ -276,6 +426,7 @@ impl V {
 }
 
 const M: i32 = 12;
+pub const MATH_W: i32 = 560;
 
 fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) {
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
@@ -296,6 +447,10 @@ fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) 
     let outline = if tone == Tone::Plain { t.border.lerp(t.red, h) } else { neri_px::theme::CLEAR };
     let d = if down { 1 } else { 0 };
     ui.cv.pxbox(R::new(r.x + d, r.y + d, r.w, r.h), &BoxStyle::new(fill, outline).shadow(2).bevel(true).pressed(down));
+    let mut face = face;
+    while face.px > 11 && ui.w(face, label) > r.w - 8 {
+        face = font::px(face.px - 1);
+    }
     ui.cv.text_center(ui.f, face, R::new(r.x + d, r.y + d, r.w, r.h), label, fg);
     ui.zone(r, act, Cur::Pointer);
 }
@@ -364,17 +519,55 @@ pub fn draw(ui: &mut Ui, v: &V, w: i32, h: i32) {
     }
 }
 
+/// переключатель режима и (в «математике») угол, вид чисел и знаки
+fn strip(ui: &mut Ui, v: &V, w: i32, y: i32) {
+    let t = ui.t;
+    let mut x = M;
+    for (on, l) in [(false, tr("обычный")), (true, tr("математика"))] {
+        let bw = ui.w(PX, l) + 24;
+        ui.button(R::new(x, y, bw, 28), l, "", Tone::Plain, v.math() == on, true, Act::Mode(on));
+        x += bw + 4;
+    }
+    if !v.math() {
+        return;
+    }
+    let mut rx = w - M;
+    let sm = 28;
+    rx -= sm;
+    ui.button(R::new(rx, y, sm, 28), "+", "", Tone::Plain, false, v.fmt.digits < 15, Act::Digits(1));
+    let dl = crate::tf!("{} зн.", "{} dig.", "{} díg.", v.fmt.digits);
+    let dw = ui.w(PX, &dl) + 16;
+    rx -= 4 + dw;
+    ui.cv.text_center(ui.f, PX, R::new(rx, y, dw, 28), &dl, t.text_dim);
+    rx -= 4 + sm;
+    ui.button(R::new(rx, y, sm, 28), "−", "", Tone::Plain, false, v.fmt.digits > 1, Act::Digits(-1));
+    let fl = tr(v.fmt.mode.label());
+    let fw = ui.w(PX, fl).max(ui.w(PX, "GRAD")) + 20;
+    rx -= 8 + fw;
+    ui.button(R::new(rx, y, fw, 28), fl, "", Tone::Plain, false, true, Act::Format);
+    let al = v.angle.label();
+    rx -= 4 + fw;
+    ui.button(R::new(rx, y, fw, 28), al, "", Tone::Plain, false, true, Act::Angle);
+}
+
 fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let t = ui.t;
-    let dh = (h / 5).clamp(104, 150);
-    let disp = R::new(M, 54, w - 2 * M, dh);
+    let math = v.math();
+    strip(ui, v, w, 50);
+    let prog = math && v.kpage == KPage::Prog;
+    let dh = if math { (h / 6).clamp(92, 118) } else { (h / 5).clamp(100, 140) } + if prog { 56 } else { 0 };
+    let disp = R::new(M, 86, w - 2 * M, dh);
     ui.cv.pxbox(disp, &BoxStyle::new(t.code_bg, t.border));
     ui.zone(disp, Act::Block, Cur::Default);
     let inner = disp.inset(10);
     // строка выражения; после «=» — с равно
     let line = if v.pad.done { format!("{} =", v.pad.expr) } else { v.pad.expr.clone() };
-    let line = tail_fit(ui, &line, inner.w);
-    ui.cv.text_right(ui.f, PX, R::new(inner.x, inner.y, inner.w, 22), &line, t.text_dim);
+    let line = tail_fit(ui, &line, inner.w - 76);
+    ui.cv.text_right(ui.f, PX, R::new(inner.x + 76, inner.y, inner.w - 76, 22), &line, t.text_dim);
+    ui.button(R::new(disp.x + 6, disp.y + 6, 28, 28), "", "copy", Tone::Ghost, false, true, Act::Copy);
+    if v.pad.has_memory() {
+        ui.cv.text_in(ui.f, PX, R::new(disp.x + 40, disp.y + 6, 30, 28), "M", t.ember);
+    }
     let shown = v.pad.shown();
     let (col, max) = if v.pad.err.is_some() {
         (t.err, 20)
@@ -383,21 +576,64 @@ fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     } else {
         (t.text, 40)
     };
-    let rr = R::new(inner.x + 34, inner.y + 26, inner.w - 34, inner.h - 26);
+    let bh = if prog { 48 } else { inner.h - 26 };
+    let rr = R::new(inner.x, inner.y + 26, inner.w, bh);
     ui.note(neri_px::a11y::Role::Heading, &shown, "", rr, false, false, true, 0.0);
     big_right(ui, rr, &shown, max, 16, col);
-    ui.button(R::new(disp.x + 6, disp.bottom() - 34, 28, 28), "", "copy", Tone::Ghost, false, true, Act::Copy);
+    if prog {
+        let names = ["HEX", "BIN", "OCT"];
+        let bs = v.pad.value().and_then(calc::bases);
+        for (i, n) in names.iter().enumerate() {
+            let r = R::new(inner.x, inner.y + 26 + 50 + i as i32 * 18, inner.w, 18);
+            ui.cv.text_in(ui.f, PX, r, n, t.text_faint);
+            let val = bs.as_ref().map(|b| b[i].clone()).unwrap_or_else(|| "—".into());
+            ui.cv.text_right(ui.f, PX, R::new(r.x + 40, r.y, r.w - 40, r.h), &val, t.text_dim);
+        }
+    }
     let area = R::new(M, disp.bottom() + 10, w - 2 * M, (h - M - disp.bottom() - 10).max(60));
     if v.hist_open {
         history(ui, v, area);
         return;
     }
-    let gap = 8;
-    let (cw, ch) = ((area.w - gap * 3) / 4, (area.h - gap * 5) / 6);
-    let face = font::px(if ch >= 48 { 28 } else { 22 });
+    let gap = if math { 6 } else { 8 };
+    let rows = 6;
+    let ch = (area.h - gap * (rows - 1)) / rows;
+    let small = ch < 48;
+    if !math {
+        let cw = (area.w - gap * 3) / 4;
+        let face = font::px(if small { 22 } else { 28 });
+        for (row, keys) in KEYS.iter().enumerate() {
+            for (col, (label, send, tone)) in keys.iter().enumerate() {
+                let r = R::new(area.x + col as i32 * (cw + gap), area.y + row as i32 * (ch + gap), cw, ch);
+                kbtn(ui, r, label, face, *tone, Act::Key(send));
+            }
+        }
+        return;
+    }
+    // «математика»: слева научные клавиши по страницам, справа обычные цифры
+    let bw = (area.w - 12) / 2;
+    let cw = (bw - gap * 3) / 4;
+    let face = font::px(if small { 18 } else { 22 });
+    let lx = area.x;
+    let rx = area.x + bw + 12;
+    for (i, pg) in KPAGES.iter().enumerate() {
+        let r = R::new(lx + i as i32 * (cw + gap), area.y, cw, ch);
+        ui.button(r, tr(pg.label()), "", Tone::Plain, v.kpage == *pg, true, Act::KPage(*pg));
+    }
+    for (row, keys) in math_keys(v.kpage).iter().enumerate() {
+        for (col, (label, send)) in keys.iter().enumerate() {
+            if label.is_empty() {
+                continue;
+            }
+            let r = R::new(lx + col as i32 * (cw + gap), area.y + (row as i32 + 1) * (ch + gap), cw, ch);
+            let tone = if matches!(*send, "M+" | "M-" | "MR" | "MC") { Tone::Ghost } else { Tone::Plain };
+            kbtn(ui, r, label, font::px(if label.chars().count() <= 2 { face.px } else { 16 }), tone, Act::MKey(send));
+        }
+    }
     for (row, keys) in KEYS.iter().enumerate() {
         for (col, (label, send, tone)) in keys.iter().enumerate() {
-            let r = R::new(area.x + col as i32 * (cw + gap), area.y + row as i32 * (ch + gap), cw, ch);
+            let (label, send) = if row == 5 && col == 0 { (",", ",") } else { (*label, *send) };
+            let r = R::new(rx + col as i32 * (cw + gap), area.y + row as i32 * (ch + gap), cw, ch);
             kbtn(ui, r, label, face, *tone, Act::Key(send));
         }
     }
@@ -520,7 +756,7 @@ mod tests {
     use super::*;
 
     fn v() -> V {
-        V::new(crate::look::Look::load_mode("calc", None), vec![])
+        V::new(crate::look::Look::load_mode("calc", None), vec![], Settings::default())
     }
 
     #[test]

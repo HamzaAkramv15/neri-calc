@@ -55,7 +55,7 @@ pub fn save_to(p: &Path, list: &[Entry]) -> std::io::Result<()> {
 }
 
 /// temp file with mode 0600, fsync, then rename; a wider existing file is tightened
-fn write_private(p: &Path, text: &str) -> std::io::Result<()> {
+pub fn write_private(p: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     if let Some(d) = p.parent() {
