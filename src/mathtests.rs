@@ -1647,3 +1647,12 @@ fn pad_dot_after_space_gets_a_zero() {
     p.input(".5");
     assert_eq!(p.expr, "5 mod 0.5");
 }
+
+#[test]
+fn switching_the_mode_resizes_both_sides_of_the_window() {
+    let mut v = crate::view::V::new(crate::look::Look::load_mode("calc", Some(false)), vec![], crate::state::Settings::default());
+    v.set_math(true);
+    assert_eq!((v.w, v.h), crate::view::MATH_OPEN);
+    v.set_math(false);
+    assert_eq!((v.w, v.h), crate::view::NORMAL_OPEN);
+}

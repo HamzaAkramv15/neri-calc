@@ -205,9 +205,11 @@ impl V {
         self.sync_pad();
         self.fx.push(Fx::SaveState);
         self.fx.push(if on { Fx::MinSize(MATH_W, 520) } else { Fx::MinSize(300, 440) });
-        if on && self.w < MATH_W {
-            self.w = MATH_W;
-        }
+        // the window is resized by what the app draws: set both sides for the new mode, not only the width (a normal pad
+        // switched to math kept 440 high, and math switched back to normal kept 600 wide)
+        let (w, h) = if on { MATH_OPEN } else { NORMAL_OPEN };
+        self.w = w;
+        self.h = h;
     }
 
     pub fn toggle_mode(&mut self) {
@@ -427,6 +429,9 @@ impl V {
 
 const M: i32 = 12;
 pub const MATH_W: i32 = 560;
+/// the size a mode opens at, and the size the window takes when the mode is switched while it is open
+pub const MATH_OPEN: (i32, i32) = (600, 520);
+pub const NORMAL_OPEN: (i32, i32) = (300, 440);
 
 fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) {
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
