@@ -1378,3 +1378,272 @@ fn functions_table_is_unique() {
     names.dedup();
     assert_eq!(names.len(), FUNCS.len());
 }
+
+// ── Pad в режиме «математика» ──
+use crate::pad::Pad;
+
+fn mp(s: &str) -> Pad {
+    let mut p = Pad::default();
+    p.set_math(true);
+    p.input(s);
+    p
+}
+
+#[test]
+fn pad_x_is_a_letter_in_math_mode() {
+    assert_eq!(mp("2x").expr, "2x");
+}
+#[test]
+fn pad_x_is_multiply_in_normal_mode() {
+    let mut p = Pad::default();
+    p.input("2x3");
+    assert_eq!(p.expr, "2×3");
+}
+#[test]
+fn pad_comma_separates_arguments_in_math_mode() {
+    assert_eq!(mp("logb(8,2)").expr, "logb(8,2)");
+    assert_eq!(mp("logb(8,2)").shown(), "3");
+}
+#[test]
+fn pad_comma_outside_brackets_is_ignored() {
+    assert_eq!(mp("1,5").expr, "15");
+}
+#[test]
+fn pad_semicolon_also_separates() {
+    assert_eq!(mp("gcd(12;18)").shown(), "6");
+}
+#[test]
+fn pad_factorial_needs_a_number_before() {
+    assert_eq!(mp("!5").expr, "5");
+    assert_eq!(mp("5!").expr, "5!");
+    assert_eq!(mp("(2+1)!").shown(), "6");
+}
+#[test]
+fn pad_factorial_after_answer_continues_it() {
+    let mut p = mp("3+2");
+    p.equals();
+    p.input("!");
+    assert_eq!(p.expr, "5!");
+}
+#[test]
+fn pad_function_key_text_works() {
+    let mut p = Pad::default();
+    p.set_math(true);
+    p.press("sin(");
+    p.input("30");
+    assert_eq!(p.shown(), "0.5");
+}
+#[test]
+fn pad_word_operator_gets_spaces() {
+    let mut p = mp("12");
+    p.press("and");
+    p.input("10");
+    assert_eq!(p.expr, "12 and 10");
+    assert_eq!(p.shown(), "8");
+}
+#[test]
+fn pad_word_operator_needs_a_left_side() {
+    let mut p = mp("");
+    p.press("mod");
+    assert!(p.expr.is_empty());
+}
+#[test]
+fn pad_word_operator_after_operator_is_ignored() {
+    let mut p = mp("5+");
+    p.press("xor");
+    assert_eq!(p.expr, "5+");
+}
+#[test]
+fn pad_word_operator_continues_the_answer() {
+    let mut p = mp("7+3");
+    p.equals();
+    p.press("mod");
+    p.input("4");
+    assert_eq!(p.expr, "10 mod 4");
+}
+#[test]
+fn pad_backspace_removes_a_word_operator_whole() {
+    let mut p = mp("12");
+    p.press("shl");
+    p.backspace();
+    assert_eq!(p.expr, "12");
+}
+#[test]
+fn pad_word_operator_is_ignored_in_normal_mode() {
+    let mut p = Pad::default();
+    p.input("12");
+    p.press("and");
+    assert_eq!(p.expr, "12");
+}
+#[test]
+fn pad_assignment_from_the_keyboard() {
+    let mut p = mp("x");
+    assert!(p.can_assign());
+    p.input_eq();
+    p.input("5");
+    assert!(p.equals());
+    assert_eq!(p.shown(), "5");
+    p.clear();
+    p.input("x*2");
+    assert_eq!(p.shown(), "10");
+}
+#[test]
+fn pad_can_assign_only_names() {
+    assert!(!mp("2x").can_assign());
+    assert!(!mp("x+1").can_assign());
+    assert!(!mp("").can_assign());
+    assert!(mp("f(x)").can_assign());
+    assert!(!mp("f(2)").can_assign());
+}
+#[test]
+fn pad_normal_mode_cannot_assign() {
+    let mut p = Pad::default();
+    p.input("x");
+    assert!(!p.can_assign());
+}
+#[test]
+fn pad_equals_sign_typed_directly_is_ignored() {
+    assert_eq!(mp("2=3").expr, "23");
+}
+#[test]
+fn pad_define_a_function_and_call_it() {
+    let mut p = mp("f(x)");
+    p.input_eq();
+    p.input("x^2+1");
+    assert!(p.equals());
+    crate::i18n::set("en");
+    assert!(p.shown().contains("f(x)"));
+    crate::i18n::set("ru");
+    p.clear();
+    p.input("f(3)");
+    assert_eq!(p.shown(), "10");
+}
+#[test]
+fn pad_function_definition_goes_to_history_but_has_no_answer() {
+    let mut p = mp("f(x)");
+    p.input_eq();
+    p.input("x+1");
+    p.equals();
+    assert_eq!(p.hist[0].result, "f(x)");
+    assert_eq!(p.copy_text(), None);
+}
+#[test]
+fn pad_ans_key_text() {
+    let mut p = mp("2+3");
+    p.equals();
+    p.clear();
+    p.input("ans*2");
+    assert_eq!(p.shown(), "10");
+}
+#[test]
+fn pad_memory_plus_minus_recall_clear() {
+    let mut p = mp("5");
+    p.press("M+");
+    assert!(p.has_memory());
+    p.clear();
+    p.input("2");
+    p.press("M+");
+    p.clear();
+    p.press("MR");
+    assert_eq!(p.expr, "7");
+    p.clear();
+    p.input("3");
+    p.press("M-");
+    p.clear();
+    p.press("MR");
+    assert_eq!(p.expr, "4");
+    p.press("MC");
+    assert!(!p.has_memory());
+}
+#[test]
+fn pad_memory_uses_the_answer_after_equals() {
+    let mut p = mp("2*4");
+    p.equals();
+    p.press("M+");
+    assert_eq!(p.ctx.mem, 8.0);
+}
+#[test]
+fn pad_memory_of_an_error_is_ignored() {
+    let mut p = mp("1/0");
+    p.equals();
+    p.press("M+");
+    assert!(!p.has_memory());
+}
+#[test]
+fn pad_memory_recall_of_negative() {
+    let mut p = mp("0-3");
+    p.press("M+");
+    p.clear();
+    p.press("MR");
+    assert_eq!(p.expr, "−3");
+}
+#[test]
+fn pad_fraction_display() {
+    let mut p = mp("3/4");
+    p.fmt.mode = FmtMode::Frac;
+    assert_eq!(p.shown(), "3/4");
+    p.equals();
+    assert_eq!(p.shown(), "3/4");
+    assert_eq!(p.hist[0].result, "0.75");
+}
+#[test]
+fn pad_precision_setting_changes_the_answer() {
+    let mut p = mp("1/3");
+    p.fmt.digits = 4;
+    assert_eq!(p.shown(), "0.3333");
+    p.fmt.digits = 15;
+    assert_eq!(p.shown(), "0.333333333333333");
+}
+#[test]
+fn pad_scientific_display_and_copy() {
+    let mut p = mp("1500");
+    p.fmt.mode = FmtMode::Sci;
+    assert_eq!(p.shown(), "1.5e3");
+    assert_eq!(p.copy_text().as_deref(), Some("1.5e3"));
+}
+#[test]
+fn pad_scientific_result_can_be_reused() {
+    let mut p = mp("1500*1000");
+    p.fmt.mode = FmtMode::Sci;
+    p.equals();
+    p.input("+1");
+    assert_eq!(p.expr, "1500000+1");
+}
+#[test]
+fn pad_leaving_math_mode_resets_the_format() {
+    let mut p = mp("1");
+    p.fmt = Fmt { mode: FmtMode::Sci, digits: 3 };
+    p.set_math(false);
+    assert_eq!(p.fmt, Fmt::default());
+}
+#[test]
+fn pad_value_for_the_programmer_view() {
+    let p = mp("0xFF");
+    assert_eq!(p.value(), Some(255.0));
+    assert_eq!(mp("1+").value(), None);
+}
+#[test]
+fn pad_error_messages_in_math_mode() {
+    let mut p = mp("log(0)");
+    assert!(!p.equals());
+    assert_eq!(p.err, Some(CalcErr::LogDomain));
+}
+#[test]
+fn pad_unclosed_function_closes_itself() {
+    assert_eq!(mp("sqrt(16").shown(), "4");
+}
+#[test]
+fn pad_underscore_and_digits_in_names() {
+    assert_eq!(mp("a_1").expr, "a_1");
+}
+#[test]
+fn pad_percent_still_works_in_math() {
+    assert_eq!(mp("200+10%").shown(), "220");
+}
+#[test]
+fn pad_dot_after_space_gets_a_zero() {
+    let mut p = mp("5");
+    p.press("mod");
+    p.input(".5");
+    assert_eq!(p.expr, "5 mod 0.5");
+}
