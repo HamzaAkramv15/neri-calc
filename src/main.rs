@@ -80,8 +80,8 @@ fn shot(args: &[String]) -> i32 {
         let math = target.starts_with("m-");
         let st = state::Settings { math, kpage: match target { "m-log" => 1, "m-num" => 2, "m-prog" => 3, _ => 0 }, ..state::Settings::default() };
         let mut v = view::V::new(look.clone(), if target == "empty-history" { vec![] } else { hist }, st);
-        v.w = if math { 600 } else { 420 };
-        v.h = if math { 680 } else { 640 };
+        v.w = if math { 560 } else { 300 };
+        v.h = if math { 520 } else { 440 };
         match target {
             "typing" => v.pad.input("12×(3.5+4)"),
             "answer" => {

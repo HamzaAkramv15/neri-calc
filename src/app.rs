@@ -85,6 +85,15 @@ pub struct App {
     title: String,
 }
 
+/// A calculator is a small window. Without a maximum niri hands it the default column width (a big share of the screen), so the app
+/// states its limits: a pocket-sized pad in normal mode, a moderate one for the scientific keypad.
+pub fn limits(window: &Window, math: bool) {
+    // the height is exact (min = max): niri only honours a height limit that way, otherwise a lone window takes the whole column
+    let (min, max) = if math { ((crate::view::MATH_W as u32, 520), (760, 520)) } else { ((300, 440), (360, 440)) };
+    window.set_min_size(Some(min));
+    window.set_max_size(Some(max));
+}
+
 pub fn run(v: V) {
     // из TTY или по ssh: понятная строка вместо паники
     let Ok(conn) = Connection::connect_to_env() else {
@@ -110,7 +119,7 @@ pub fn run(v: V) {
     let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
     window.set_app_id("neri-calc");
     window.set_title(v.title());
-    window.set_min_size(Some(if v.math() { (crate::view::MATH_W as u32, 520) } else { (340, 480) }));
+    limits(&window, v.math());
     window.commit();
     let hidpi = {
         let fm: Option<frac_mgr::WpFractionalScaleManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
@@ -223,7 +232,7 @@ impl App {
                         eprintln!("neri-calc: settings were not saved: {e}");
                     }
                 }
-                Fx::MinSize(w, h) => self.window.set_min_size(Some((w as u32, h as u32))),
+                Fx::MinSize(w, _) => limits(&self.window, w >= crate::view::MATH_W),
             }
         }
         let t = self.v.title();

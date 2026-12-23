@@ -164,8 +164,8 @@ impl V {
             hist_open: false,
             hscroll: 0,
             conv: Conv { cat: 0, from: CATS[0].default_from(), pad: Pad::default() },
-            w: 420,
-            h: 640,
+            w: 300,
+            h: 440,
             ptr: None,
             toast: None,
             fx: vec![],
@@ -204,7 +204,7 @@ impl V {
         self.hist_open = false;
         self.sync_pad();
         self.fx.push(Fx::SaveState);
-        self.fx.push(if on { Fx::MinSize(MATH_W, 520) } else { Fx::MinSize(340, 480) });
+        self.fx.push(if on { Fx::MinSize(MATH_W, 520) } else { Fx::MinSize(300, 440) });
         if on && self.w < MATH_W {
             self.w = MATH_W;
         }
