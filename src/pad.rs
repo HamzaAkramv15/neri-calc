@@ -331,6 +331,7 @@ mod tests {
     }
     #[test]
     fn error_shows_a_message_and_keeps_the_text() {
+        let _g = crate::i18n::lang_lock();
         crate::i18n::set("en");
         let mut p = typed("5÷0");
         assert!(!p.equals());

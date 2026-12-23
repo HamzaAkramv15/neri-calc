@@ -6,6 +6,8 @@
 
 mod app;
 mod calc;
+#[cfg(test)]
+mod mathtests;
 mod hist;
 mod i18n;
 mod pad;

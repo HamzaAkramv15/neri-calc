@@ -7,6 +7,13 @@ use std::sync::{Mutex, OnceLock};
 
 pub use neri_px::i18n::{code, pt_br, set, translated};
 
+/// тесты, что меняют язык, идут по одному: язык общий для всего процесса
+#[cfg(test)]
+pub fn lang_lock() -> std::sync::MutexGuard<'static, ()> {
+    static L: Mutex<()> = Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// `shot`: собирать надписи, которые остались без перевода
 static AUDIT: AtomicBool = AtomicBool::new(false);
 static MISSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -104,6 +111,15 @@ const PAIRS: &[(&str, &str)] = &[
     ("число слишком большое", "the number is too big"),
     ("такого числа не существует", "this number does not exist"),
     ("ниже абсолютного нуля", "below absolute zero"),
+    ("логарифм есть только у числа больше нуля", "log needs a number above zero"),
+    ("asin и acos работают с числами от −1 до 1", "asin and acos need a number from -1 to 1"),
+    ("у тангенса в этом угле нет значения", "tangent has no value at this angle"),
+    ("факториал нужен целому числу не меньше 0", "factorial needs a whole number >= 0"),
+    ("здесь нужны целые числа", "this needs whole numbers"),
+    ("nCr и nPr: целые числа, r не больше n", "nCr and nPr need whole numbers with r not above n"),
+    ("корень чётной степени из отрицательного числа не существует", "an even root of a negative number does not exist"),
+    ("функция слишком глубоко вызывает сама себя", "the function calls itself too deeply"),
+    ("не могу прочитать определение", "I cannot read this definition"),
     ("длина", "length"),
     ("масса", "mass"),
     ("температура", "temperature"),
