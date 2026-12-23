@@ -1,0 +1,17 @@
+# 16x16 app icon in the grammar of shell/src/recolor_data.rs APP_ART: o outline, d deep, a accent, b bright, w mark on accent
+................
+.oooooooooooooo.
+obbbbbbbbbbbbbbo
+obddddddddddddbo
+obddddddddddddbo
+obbbbbbbbbbbbbbo
+oaaaoaaaoaaaoaao
+oaaaoaaaoaaaoaao
+oooooooooooooooo
+oaaaoaaaoaaaowwo
+oaaaoaaaoaaaowwo
+oooooooooooooooo
+oaaaoaaaoaaaowwo
+oddddddddddddddo
+.oooooooooooooo.
+................

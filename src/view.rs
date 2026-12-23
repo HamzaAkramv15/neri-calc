@@ -69,7 +69,7 @@ pub struct V {
 
 /// клавиши: подпись, что вводит, тон
 const KEYS: [[(&str, &str, Tone); 4]; 6] = [
-    [("C", "C", Tone::Plain), ("⌫", "<", Tone::Plain), ("(", "(", Tone::Plain), (")", ")", Tone::Plain)],
+    [("C", "C", Tone::Plain), ("DEL", "<", Tone::Plain), ("(", "(", Tone::Plain), (")", ")", Tone::Plain)],
     [("√", "√", Tone::Plain), ("^", "^", Tone::Plain), ("%", "%", Tone::Plain), ("÷", "÷", Tone::Primary)],
     [("7", "7", Tone::Plain), ("8", "8", Tone::Plain), ("9", "9", Tone::Plain), ("×", "×", Tone::Primary)],
     [("4", "4", Tone::Plain), ("5", "5", Tone::Plain), ("6", "6", Tone::Plain), ("−", "−", Tone::Primary)],
