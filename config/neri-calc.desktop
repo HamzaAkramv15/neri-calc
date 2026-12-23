@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Neri Calculator
+Name[pt_BR]=Neri Calculadora
+Name[ru]=Neri Калькулятор
+GenericName=Calculator
+GenericName[pt_BR]=Calculadora
+GenericName[ru]=Калькулятор
+Comment=Plain calculator and unit converter of the Neri shell
+Comment[pt_BR]=Calculadora simples e conversor de unidades do Neri
+Comment[ru]=Простой калькулятор и переводчик единиц шелла Neri
+Exec=neri-calc
+Icon=neri-calc
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calculator;calc;math;convert;units;
+StartupWMClass=neri-calc

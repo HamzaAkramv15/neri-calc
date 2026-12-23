@@ -1,0 +1,30 @@
+[package]
+name = "neri-calc"
+version = "3.4.0"
+edition = "2021"
+description = "Plain calculator and unit converter for Wayland"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "neri-calc"
+path = "src/main.rs"
+
+[dependencies]
+neri-px = { git = "https://github.com/HamzaAkramv15/neri", tag = "px-v3.3.1", features = ["tiny5", "a11y"] }
+smithay-client-toolkit = "0.20"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+calloop-wayland-source = "0.4"
+calloop = "0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
