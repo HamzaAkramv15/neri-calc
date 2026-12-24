@@ -7,6 +7,7 @@ use crate::i18n::tr;
 use crate::pad::Pad;
 use crate::state::Settings;
 use crate::ui::{Cur, Tone};
+use neri_px::orbit;
 use crate::units::{self, Cat, CATS};
 use std::time::Instant;
 
@@ -130,6 +131,8 @@ pub struct Conv {
 
 pub struct V {
     pub look: crate::look::Look,
+    /// when the window opened: the shared Window reveal of the Orbit look runs from here
+    pub born: Instant,
     pub pad: Pad,
     pub page: Page,
     pub hist_open: bool,
@@ -159,6 +162,7 @@ impl V {
     pub fn new(look: crate::look::Look, hist: Vec<crate::hist::Entry>, st: Settings) -> V {
         let mut v = V {
             look,
+            born: Instant::now(),
             pad: Pad::new(hist),
             page: Page::Calc,
             hist_open: false,
@@ -433,7 +437,41 @@ pub const MATH_W: i32 = 560;
 pub const MATH_OPEN: (i32, i32) = (600, 520);
 pub const NORMAL_OPEN: (i32, i32) = (300, 440);
 
+/// a text button: the Orbit pill/key kit, or the old bevelled button
+fn pbtn(ui: &mut Ui, r: R, label: &str, tone: Tone, sel: bool, enabled: bool, act: Act) {
+    if orbit::on() {
+        let kind = match tone {
+            Tone::Primary => orbit::Kind::Primary,
+            Tone::Danger => orbit::Kind::Danger,
+            _ => orbit::Kind::Plain,
+        };
+        orbit::button(ui, r, label, PX, kind, sel, enabled, 0, act);
+    } else {
+        ui.button(r, label, "", tone, sel, enabled, act);
+    }
+}
+
+/// an icon-only button
+fn ibtn(ui: &mut Ui, r: R, icon: &str, sel: bool, act: Act) {
+    if orbit::on() {
+        orbit::icon_btn(ui, r, icon, sel, true, act);
+    } else {
+        ui.button(r, "", icon, Tone::Ghost, sel, true, act);
+    }
+}
+
 fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) {
+    if orbit::on() {
+        // keys: card tier with a soft border, the operators in the accent, the clear keys in the error tint; round 16 like the Control Center tiles
+        let k = orbit::tok(ui);
+        let kind = match tone {
+            Tone::Primary => orbit::Kind::Primary,
+            Tone::Danger => orbit::Kind::Danger,
+            _ => orbit::Kind::Plain,
+        };
+        orbit::button(ui, r, label, face, kind, false, true, k.radii.lg.min(r.h / 3 + 4), act);
+        return;
+    }
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
     let t = ui.t;
     let hov = ui.hover(r);
@@ -458,6 +496,16 @@ fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) 
     }
     ui.cv.text_center(ui.f, face, R::new(r.x + d, r.y + d, r.w, r.h), label, fg);
     ui.zone(r, act, Cur::Pointer);
+}
+
+/// the display and the field of the converter: a glass card in the Orbit look, the old bevelled box otherwise
+fn card(ui: &mut Ui, r: R, fill: crate::gfx::C, line: crate::gfx::C) {
+    if orbit::on() {
+        let c = orbit::card_fill(ui);
+        orbit::card(ui, r, c);
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(fill, line));
+    }
 }
 
 /// надпись справа в рамке: самый крупный размер, который помещается
@@ -486,26 +534,34 @@ fn tail_fit(ui: &mut Ui, s: &str, w: i32) -> String {
 
 fn tabs(ui: &mut Ui, v: &V, w: i32) {
     let t = ui.t;
-    ui.cv.fill(R::new(0, 0, w, 44), t.panel.alpha(0.9));
-    ui.cv.fill(R::new(0, 43, w, 1), t.border);
+    if !orbit::on() {
+        ui.cv.fill(R::new(0, 0, w, 44), t.panel.alpha(0.9));
+        ui.cv.fill(R::new(0, 43, w, 1), t.border);
+    }
     ui.zone(R::new(0, 0, w, 44), Act::Block, Cur::Default);
     let labels = [(Page::Calc, tr("калькулятор")), (Page::Convert, tr("переводчик"))];
     let mut x = M;
     for (p, l) in labels {
         let bw = ui.w(PX, l) + 28;
-        ui.button(R::new(x, 7, bw, 30), l, "", Tone::Plain, v.page == p, true, Act::Page(p));
+        pbtn(ui, R::new(x, 7, bw, 30), l, Tone::Plain, v.page == p, true, Act::Page(p));
         x += bw + 6;
     }
     let bs = 30;
-    ui.button(R::new(w - bs - 8, 7, bs, bs), "", "close", Tone::Ghost, false, true, Act::Close);
+    ibtn(ui, R::new(w - bs - 8, 7, bs, bs), "close", false, Act::Close);
     if v.page == Page::Calc {
-        ui.button(R::new(w - bs * 2 - 12, 7, bs, bs), "", "clock", Tone::Ghost, v.hist_open, true, Act::Hist);
+        ibtn(ui, R::new(w - bs * 2 - 12, 7, bs, bs), "clock", v.hist_open, Act::Hist);
     }
 }
 
 pub fn draw(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let t = ui.t;
-    ui.cv.clear(t.bg.alpha(t.glass.max(0.9)));
+    let ob = orbit::on();
+    // Orbit: the shared Window reveal (fade, grow from 0.92) when the window opens
+    let open = orbit::frame(&v.look.motion, neri_px::motion::Reveal::Window, neri_px::motion::Group::Window, v.born, true);
+    if ob {
+        ui.cv.opacity = open.0.alpha;
+    }
+    ui.cv.clear(if ob { orbit::plate(ui) } else { t.bg.alpha(t.glass.max(0.9)) });
     ui.zone(R::new(0, 0, w, h), Act::Bg, Cur::Default);
     tabs(ui, v, w);
     match v.page {
@@ -516,10 +572,23 @@ pub fn draw(ui: &mut Ui, v: &V, w: i32, h: i32) {
         if born.elapsed().as_millis() < 2600 {
             let tw = ui.w(PX, s).min(w - 60) + 36;
             let r = R::new((w - tw) / 2, h - 56, tw, 32);
-            ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.97), t.red).shadow(3));
-            ui.cv.fill(R::new(r.x + 12, r.cy() - 3, 6, 6), t.red);
+            if ob {
+                let k = orbit::tok(ui);
+                ui.cv.glass(r, neri_px::tokens::pill(r.h), k.glass.popup_solid, k.border.glass, k.border.highlight, 6);
+                orbit::glyph(ui, "info", R::new(r.x + 10, r.y, 18, r.h), 14, k.roles.accent);
+            } else {
+                ui.cv.pxbox(r, &BoxStyle::new(t.panel.alpha(0.97), t.red).shadow(3));
+                ui.cv.fill(R::new(r.x + 12, r.cy() - 3, 6, 6), t.red);
+            }
             ui.text_in(PX, R::new(r.x + 26, r.y, r.w - 32, r.h), s, t.text);
             ui.anim = true;
+        }
+    }
+    if ob {
+        ui.cv.opacity = 1.0;
+        if open.1 {
+            ui.anim = true;
+            ui.cv.zoom_about(w as f32 / 2.0, h as f32 / 2.0, open.0.scale);
         }
     }
 }
@@ -530,7 +599,7 @@ fn strip(ui: &mut Ui, v: &V, w: i32, y: i32) {
     let mut x = M;
     for (on, l) in [(false, tr("обычный")), (true, tr("математика"))] {
         let bw = ui.w(PX, l) + 24;
-        ui.button(R::new(x, y, bw, 28), l, "", Tone::Plain, v.math() == on, true, Act::Mode(on));
+        pbtn(ui, R::new(x, y, bw, 28), l, Tone::Plain, v.math() == on, true, Act::Mode(on));
         x += bw + 4;
     }
     if !v.math() {
@@ -539,20 +608,20 @@ fn strip(ui: &mut Ui, v: &V, w: i32, y: i32) {
     let mut rx = w - M;
     let sm = 28;
     rx -= sm;
-    ui.button(R::new(rx, y, sm, 28), "+", "", Tone::Plain, false, v.fmt.digits < 15, Act::Digits(1));
+    pbtn(ui, R::new(rx, y, sm, 28), "+", Tone::Plain, false, v.fmt.digits < 15, Act::Digits(1));
     let dl = crate::tf!("{} зн.", "{} dig.", "{} díg.", v.fmt.digits);
     let dw = ui.w(PX, &dl) + 16;
     rx -= 4 + dw;
     ui.cv.text_center(ui.f, PX, R::new(rx, y, dw, 28), &dl, t.text_dim);
     rx -= 4 + sm;
-    ui.button(R::new(rx, y, sm, 28), "−", "", Tone::Plain, false, v.fmt.digits > 1, Act::Digits(-1));
+    pbtn(ui, R::new(rx, y, sm, 28), "−", Tone::Plain, false, v.fmt.digits > 1, Act::Digits(-1));
     let fl = tr(v.fmt.mode.label());
     let fw = ui.w(PX, fl).max(ui.w(PX, "GRAD")) + 20;
     rx -= 8 + fw;
-    ui.button(R::new(rx, y, fw, 28), fl, "", Tone::Plain, false, true, Act::Format);
+    pbtn(ui, R::new(rx, y, fw, 28), fl, Tone::Plain, false, true, Act::Format);
     let al = v.angle.label();
     rx -= 4 + fw;
-    ui.button(R::new(rx, y, fw, 28), al, "", Tone::Plain, false, true, Act::Angle);
+    pbtn(ui, R::new(rx, y, fw, 28), al, Tone::Plain, false, true, Act::Angle);
 }
 
 fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
@@ -562,14 +631,14 @@ fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let prog = math && v.kpage == KPage::Prog;
     let dh = if math { (h / 6).clamp(92, 118) } else { (h / 5).clamp(100, 140) } + if prog { 56 } else { 0 };
     let disp = R::new(M, 86, w - 2 * M, dh);
-    ui.cv.pxbox(disp, &BoxStyle::new(t.code_bg, t.border));
+    card(ui, disp, t.code_bg, t.border);
     ui.zone(disp, Act::Block, Cur::Default);
     let inner = disp.inset(10);
     // строка выражения; после «=» — с равно
     let line = if v.pad.done { format!("{} =", v.pad.expr) } else { v.pad.expr.clone() };
     let line = tail_fit(ui, &line, inner.w - 76);
     ui.cv.text_right(ui.f, PX, R::new(inner.x + 76, inner.y, inner.w - 76, 22), &line, t.text_dim);
-    ui.button(R::new(disp.x + 6, disp.y + 6, 28, 28), "", "copy", Tone::Ghost, false, true, Act::Copy);
+    ibtn(ui, R::new(disp.x + 6, disp.y + 6, 28, 28), "copy", false, Act::Copy);
     if v.pad.has_memory() {
         ui.cv.text_in(ui.f, PX, R::new(disp.x + 40, disp.y + 6, 30, 28), "M", t.ember);
     }
@@ -623,7 +692,7 @@ fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let rx = area.x + bw + 12;
     for (i, pg) in KPAGES.iter().enumerate() {
         let r = R::new(lx + i as i32 * (cw + gap), area.y, cw, ch);
-        ui.button(r, tr(pg.label()), "", Tone::Plain, v.kpage == *pg, true, Act::KPage(*pg));
+        pbtn(ui, r, tr(pg.label()), Tone::Plain, v.kpage == *pg, true, Act::KPage(*pg));
     }
     for (row, keys) in math_keys(v.kpage).iter().enumerate() {
         for (col, (label, send)) in keys.iter().enumerate() {
@@ -646,12 +715,16 @@ fn calc_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
 
 fn history(ui: &mut Ui, v: &V, area: R) {
     let t = ui.t;
-    ui.cv.pxbox(area, &BoxStyle::new(t.panel.alpha(0.97), t.border));
+    card(ui, area, t.panel.alpha(0.97), t.border);
     ui.zone(area, Act::Block, Cur::Default);
     ui.text_in(PX, R::new(area.x + 12, area.y + 6, area.w / 2, 30), tr("история"), t.text);
     if !v.pad.hist.is_empty() {
         let bw = ui.w(PX, tr("очистить")) + 28;
-        ui.button(R::new(area.right() - bw - 8, area.y + 6, bw, 28), tr("очистить"), "trash", Tone::Danger, false, true, Act::HistClear);
+        if orbit::on() {
+            pbtn(ui, R::new(area.right() - bw - 8, area.y + 6, bw, 28), tr("очистить"), Tone::Danger, false, true, Act::HistClear);
+        } else {
+            ui.button(R::new(area.right() - bw - 8, area.y + 6, bw, 28), tr("очистить"), "trash", Tone::Danger, false, true, Act::HistClear);
+        }
     }
     ui.cv.fill(R::new(area.x + 6, area.y + 40, area.w - 12, 1), t.border);
     if v.pad.hist.is_empty() {
@@ -668,14 +741,20 @@ fn history(ui: &mut Ui, v: &V, area: R) {
         for (zr, act) in [(le, Act::HistExpr(k)), (ri, Act::HistRes(k))] {
             let hov = ui.hover(zr);
             if hov {
-                ui.cv.fill(zr, t.selection.alpha(0.6));
+                if orbit::on() {
+                    orbit::hover(ui, zr);
+                } else {
+                    ui.cv.fill(zr, t.selection.alpha(0.6));
+                }
             }
             ui.note(neri_px::a11y::Role::Button, &if matches!(act, Act::HistExpr(_)) { e.expr.clone() } else { e.result.clone() }, "", zr, false, false, true, 0.0);
             ui.zone(zr, act, Cur::Pointer);
         }
         ui.text_in(PX, R::new(r.x + 8, r.y, le.w - 12, r.h), &e.expr, t.text_dim);
         ui.cv.text_right(ui.f, PX, R::new(ri.x, r.y, ri.w - 8, r.h), &format!("= {}", e.result), t.text);
-        ui.cv.fill(R::new(r.x, r.bottom() + 1, r.w, 1), t.border.alpha(0.5));
+        if !orbit::on() {
+            ui.cv.fill(R::new(r.x, r.bottom() + 1, r.w, 1), t.border.alpha(0.5));
+        }
     }
     ui.cv.text_in(ui.f, PX, R::new(area.x + 12, area.bottom() - 24, area.w - 24, 22), tr("нажми на строку, чтобы взять её в расчёт"), t.text_faint);
 }
@@ -702,13 +781,13 @@ fn conv_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let cats: Vec<String> = CATS.iter().map(|c| tr(c.label()).to_string()).collect();
     let (rects, bottom) = flow(ui, M, 54, w - 2 * M, &cats, 30);
     for (i, r) in rects.iter().enumerate() {
-        ui.button(*r, &cats[i], "", Tone::Plain, i == v.conv.cat, true, Act::Cat(i));
+        pbtn(ui, *r, &cats[i], Tone::Plain, i == v.conv.cat, true, Act::Cat(i));
     }
     let cat = v.cat();
     let us = cat.units();
     // поле ввода
     let box_r = R::new(M, bottom + 12, w - 2 * M, 84);
-    ui.cv.pxbox(box_r, &BoxStyle::new(t.code_bg, t.border));
+    card(ui, box_r, t.code_bg, t.border);
     ui.zone(box_r, Act::Block, Cur::Default);
     let inner = box_r.inset(10);
     let from_name = tr(us[v.conv.from.min(us.len() - 1)].name);
@@ -727,7 +806,7 @@ fn conv_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     let names: Vec<String> = us.iter().map(|u| tr(u.name).to_string()).collect();
     let (rects, bottom) = flow(ui, M, box_r.bottom() + 12, w - 2 * M, &names, 28);
     for (i, r) in rects.iter().enumerate() {
-        ui.button(*r, &names[i], "", Tone::Ghost, i == v.conv.from, true, Act::From(i));
+        pbtn(ui, *r, &names[i], if orbit::on() { Tone::Plain } else { Tone::Ghost }, i == v.conv.from, true, Act::From(i));
     }
     // результаты
     let top = bottom + 12;
@@ -738,7 +817,13 @@ fn conv_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     for (k, (i, res)) in rows.iter().enumerate() {
         let r = R::new(M, top + 26 + k as i32 * rowh, w - 2 * M, rowh - 2);
         let hov = ui.hover(r);
-        ui.cv.fill(r, if hov { t.selection.alpha(0.6) } else { t.surface.alpha(if k % 2 == 0 { 0.5 } else { 0.25 }) });
+        if orbit::on() {
+            if hov {
+                orbit::hover(ui, r);
+            }
+        } else {
+            ui.cv.fill(r, if hov { t.selection.alpha(0.6) } else { t.surface.alpha(if k % 2 == 0 { 0.5 } else { 0.25 }) });
+        }
         ui.zone(r, Act::Row(*i), Cur::Pointer);
         ui.note(neri_px::a11y::Role::Button, &format!("{} {}", res.clone().unwrap_or_default(), names[*i]), "", r, false, false, true, 0.0);
         ui.text_in(PX, R::new(r.x + 10, r.y, 90, r.h), &names[*i], t.text_dim);
