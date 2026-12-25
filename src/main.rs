@@ -77,7 +77,7 @@ fn shot(args: &[String]) -> i32 {
     let mut ic = icons::Icons::new("");
     let mut bad = 0;
     let rows = [("2+2", "4"), ("0.1+0.2", "0.3"), ("200+10%", "220"), ("√(9+16)", "5"), ("12×(3+4)", "84"), ("100÷8", "12.5"), ("1÷3", "0.333333333333")];
-    for target in ["calc", "typing", "answer", "error", "history", "empty-history", "convert", "convert-temp", "convert-data", "m-trig", "m-log", "m-num", "m-prog", "m-answer", "m-frac", "m-sci", "m-error", "m-vars", "m-history"] {
+    for target in ["calc", "typing", "answer", "error", "history", "empty-history", "convert", "convert-temp", "convert-data", "m-trig", "m-log", "m-num", "m-prog", "m-answer", "m-frac", "m-sci", "m-error", "m-vars", "m-history", "clear-confirm"] {
         let mut hist = vec![];
         for (e, r) in rows.iter() {
             hist.insert(0, hist::Entry { expr: e.to_string(), result: r.to_string() });
@@ -98,6 +98,10 @@ fn shot(args: &[String]) -> i32 {
                 v.pad.equals();
             }
             "history" | "empty-history" | "m-history" => v.hist_open = true,
+            "clear-confirm" => {
+                v.hist_open = true;
+                v.act(view::Act::HistClear);
+            }
             "convert" => {
                 v.act(view::Act::Page(view::Page::Convert));
                 v.conv.pad.input("2.5");

@@ -162,4 +162,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("ч", "h"),
     ("сут", "day"),
     ("нед", "week"),
+    ("здесь будут твои вычисления", "your calculations will be here"),
+    ("очистить историю?", "clear the history?"),
+    ("оставить", "keep"),
 ];

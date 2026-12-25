@@ -340,6 +340,26 @@ impl App {
     fn key(&mut self, e: &KeyEvent) {
         let c = self.mods.ctrl;
         let v = &mut self.v;
+        // the danger card owns the keyboard while it is open
+        if let Some(cf) = v.confirm.as_mut() {
+            use neri_px::states::{Key, Verdict};
+            let k = match e.keysym {
+                Keysym::Escape => Some(Key::Esc),
+                Keysym::Return | Keysym::KP_Enter => Some(Key::Enter),
+                Keysym::Tab | Keysym::ISO_Left_Tab => Some(Key::Tab),
+                Keysym::Left => Some(Key::Left),
+                Keysym::Right => Some(Key::Right),
+                _ => None,
+            };
+            match k.map(|k| cf.key(k)) {
+                Some(Verdict::Cancel) => v.act(crate::view::Act::HistClearNo),
+                Some(Verdict::Accept) => v.act(crate::view::Act::HistClearYes),
+                _ => {}
+            }
+            self.effects();
+            self.dirty = true;
+            return;
+        }
         match e.keysym {
             Keysym::Escape => v.escape(),
             Keysym::Return | Keysym::KP_Enter => v.enter(),

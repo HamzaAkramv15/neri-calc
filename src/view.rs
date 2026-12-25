@@ -8,6 +8,7 @@ use crate::pad::Pad;
 use crate::state::Settings;
 use crate::ui::{Cur, Tone};
 use neri_px::orbit;
+use neri_px::states::{self, Ask, Confirm, Size, State};
 use crate::units::{self, Cat, CATS};
 use std::time::Instant;
 
@@ -97,6 +98,10 @@ pub enum Act {
     Page(Page),
     Hist,
     HistClear,
+    /// the danger card: wipe it
+    HistClearYes,
+    /// the danger card: keep it
+    HistClearNo,
     HistExpr(usize),
     HistRes(usize),
     Copy,
@@ -136,6 +141,8 @@ pub struct V {
     pub pad: Pad,
     pub page: Page,
     pub hist_open: bool,
+    /// the danger card before the history is wiped (None: closed)
+    pub confirm: Option<Confirm>,
     pub hscroll: usize,
     pub conv: Conv,
     pub w: i32,
@@ -166,6 +173,7 @@ impl V {
             pad: Pad::new(hist),
             page: Page::Calc,
             hist_open: false,
+            confirm: None,
             hscroll: 0,
             conv: Conv { cat: 0, from: CATS[0].default_from(), pad: Pad::default() },
             w: 300,
@@ -294,7 +302,9 @@ impl V {
 
     /// Esc: закрывает историю, потом стирает набранное, потом окно
     pub fn escape(&mut self) {
-        if self.hist_open {
+        if self.confirm.is_some() {
+            self.confirm = None;
+        } else if self.hist_open {
             self.hist_open = false;
         } else if self.page == Page::Calc && (!self.pad.expr.is_empty() || self.pad.err.is_some()) || self.page == Page::Convert && !self.conv.pad.expr.is_empty() {
             self.clear();
@@ -362,7 +372,10 @@ impl V {
                 self.hist_open = !self.hist_open;
                 self.hscroll = 0;
             }
-            Act::HistClear => {
+            Act::HistClear => self.confirm = Some(Confirm::default()),
+            Act::HistClearNo => self.confirm = None,
+            Act::HistClearYes => {
+                self.confirm = None;
                 self.pad.clear_history();
                 self.hscroll = 0;
                 self.after_pad();
@@ -584,6 +597,11 @@ pub fn draw(ui: &mut Ui, v: &V, w: i32, h: i32) {
             ui.anim = true;
         }
     }
+    if let Some(c) = &v.confirm {
+        let line = crate::tf!("{} записей исчезнут насовсем", "{} entries will be gone for good", "{} registros sumirão de vez", v.pad.hist.len());
+        let ask = Ask { icon: "trash", title: "очистить историю?", consequence: &line, danger: "очистить", safe: "оставить" };
+        states::confirm_overlay(ui, R::new(0, 0, w, h), &ask, c.focus, Act::HistClearYes, Act::HistClearNo);
+    }
     if ob {
         ui.cv.opacity = 1.0;
         if open.1 {
@@ -728,7 +746,7 @@ fn history(ui: &mut Ui, v: &V, area: R) {
     }
     ui.cv.fill(R::new(area.x + 6, area.y + 40, area.w - 12, 1), t.border);
     if v.pad.hist.is_empty() {
-        ui.cv.text_center(ui.f, PX, R::new(area.x, area.y + 40, area.w, area.h - 40), tr("истории пока нет"), t.text_faint);
+        states::show(ui, R::new(area.x, area.y + 40, area.w, area.h - 40), State::empty("clock", "истории пока нет", "здесь будут твои вычисления").size(if area.h < 200 { Size::Compact } else { Size::Full }));
         return;
     }
     let rowh = 40;
@@ -908,6 +926,9 @@ mod tests {
         v.enter();
         v.fx.clear();
         v.act(Act::HistClear);
+        assert_eq!(v.pad.hist.len(), 1, "the card asks first");
+        assert!(v.confirm.is_some());
+        v.act(Act::HistClearYes);
         assert!(v.pad.hist.is_empty());
         assert!(v.fx.contains(&Fx::SaveHistory));
     }

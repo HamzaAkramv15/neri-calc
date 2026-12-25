@@ -75,4 +75,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("s", "s"),
     ("min", "min"),
     ("h", "h"),
+    ("your calculations will be here", "seus cálculos ficarão aqui"),
+    ("clear the history?", "limpar o histórico?"),
+    ("keep", "manter"),
 ];
