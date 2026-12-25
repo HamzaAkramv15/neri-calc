@@ -734,9 +734,11 @@ fn history(ui: &mut Ui, v: &V, area: R) {
     let rowh = 40;
     let list = R::new(area.x + 6, area.y + 46, area.w - 12, area.h - 46 - 26);
     let n = (list.h / rowh).max(1) as usize;
+    let res_w = v.pad.hist.iter().skip(v.hscroll).take(n).map(|e| ui.w(PX, &format!("= {}", e.result))).max().unwrap_or(0);
     for (k, e) in v.pad.hist.iter().enumerate().skip(v.hscroll).take(n) {
         let r = R::new(list.x, list.y + (k - v.hscroll) as i32 * rowh, list.w, rowh - 4);
-        let split = r.x + r.w * 11 / 20;
+        // the answer column is as wide as the longest answer on show needs (up to 60 %), the expression gets the rest
+        let split = r.right() - (res_w + 24).clamp(r.w * 2 / 5, r.w * 3 / 5);
         let (le, ri) = (R::new(r.x, r.y, split - r.x, r.h), R::new(split, r.y, r.right() - split, r.h));
         for (zr, act) in [(le, Act::HistExpr(k)), (ri, Act::HistRes(k))] {
             let hov = ui.hover(zr);
@@ -756,7 +758,7 @@ fn history(ui: &mut Ui, v: &V, area: R) {
             ui.cv.fill(R::new(r.x, r.bottom() + 1, r.w, 1), t.border.alpha(0.5));
         }
     }
-    ui.cv.text_in(ui.f, PX, R::new(area.x + 12, area.bottom() - 24, area.w - 24, 22), tr("нажми на строку, чтобы взять её в расчёт"), t.text_faint);
+    ui.cv.text_in(ui.f, PX, R::new(area.x + 12, area.bottom() - 24, area.w - 24, 22), tr("нажми на строку, чтобы взять её"), t.text_faint);
 }
 
 /// кнопки с надписями в несколько строк: (прямоугольники, низ)

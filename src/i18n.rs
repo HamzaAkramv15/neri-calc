@@ -97,7 +97,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("копировать · ctrl+c", "copy · ctrl+c"),
     ("скопировано", "copied"),
     ("нечего копировать", "nothing to copy"),
-    ("нажми на строку, чтобы взять её в расчёт", "click a row to use it"),
+    ("нажми на строку, чтобы взять её", "click a row to use it"),
     ("строка", "expression"),
     ("ответ", "result"),
     ("введи число", "type a number"),
