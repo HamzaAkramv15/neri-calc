@@ -812,7 +812,7 @@ fn conv_page(ui: &mut Ui, v: &V, w: i32, h: i32) {
     }
     // результаты
     let top = bottom + 12;
-    ui.text_in(PX, R::new(M, top, w - 2 * M, 20), tr("результат · нажми, чтобы скопировать"), t.text_dim);
+    ui.text_in(PX, R::new(M, top, w - 2 * M, 20), tr("результат · нажми — скопируется"), t.text_dim);
     let rows = v.conv_rows();
     let avail = (h - M - top - 26).max(40);
     let rowh = (avail / rows.len().max(1) as i32).clamp(22, 36);

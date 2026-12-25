@@ -101,7 +101,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("строка", "expression"),
     ("ответ", "result"),
     ("введи число", "type a number"),
-    ("результат · нажми, чтобы скопировать", "results · click to copy"),
+    ("результат · нажми — скопируется", "results · click to copy"),
     ("из", "from"),
     ("нечего считать", "nothing to calculate"),
     ("на ноль делить нельзя", "cannot divide by zero"),
