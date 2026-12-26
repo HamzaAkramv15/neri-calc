@@ -473,6 +473,26 @@ fn ibtn(ui: &mut Ui, r: R, icon: &str, sel: bool, act: Act) {
     }
 }
 
+/// a key whose label is a drawn sign: the plate, the press and the colours of `orbit::button`, the sign from `keyglyph` (the key still carries its label for assistive tech)
+fn glyph_key(ui: &mut Ui, r: R, label: &str, kind: orbit::Kind, radius: i32, act: Act) {
+    let k = orbit::tok(ui);
+    ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
+    let hov = ui.hover(r);
+    let down = hov && ui.down;
+    let (p, run) = neri_px::motion::follow((r.x, r.y + 1_000_000), if down { 1.0 } else { 0.0 });
+    ui.anim |= run;
+    let pr = r.inset((p * 2.0).round() as i32);
+    let (fill, line, fg) = match kind {
+        orbit::Kind::Primary => (if hov { k.roles.accent.lerp(neri_px::theme::WHITE, 0.18) } else { k.roles.accent }, crate::gfx::C(0), k.on_accent),
+        _ => (if hov { k.glass.card_hover } else { k.glass.card }, if hov { k.border.glass_hover } else { k.border.soft }, k.roles.text),
+    };
+    ui.cv.plate(pr, radius.min(pr.h / 2), &neri_px::shape::Coat::fill(fill).with_border(line, 1));
+    // the sign is as tall as the digits next to it: a third of the key, in even pixels
+    let size = ((pr.h.min(pr.w) as f32 * 0.55) as i32 / 2 * 2).clamp(16, 30);
+    crate::keyglyph::paint(&mut ui.cv, label, pr, size, fg);
+    ui.zone(r, act, Cur::Pointer);
+}
+
 fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) {
     if orbit::on() {
         // keys: card tier with a soft border, the operators in the accent, the clear keys in the error tint; round 16 like the Control Center tiles
@@ -482,6 +502,10 @@ fn kbtn(ui: &mut Ui, r: R, label: &str, face: font::Face, tone: Tone, act: Act) 
             Tone::Danger => orbit::Kind::Danger,
             _ => orbit::Kind::Plain,
         };
+        if crate::keyglyph::has(label) {
+            glyph_key(ui, r, label, kind, k.radii.lg.min(r.h / 3 + 4), act);
+            return;
+        }
         orbit::button(ui, r, label, face, kind, false, true, k.radii.lg.min(r.h / 3 + 4), act);
         return;
     }
