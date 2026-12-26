@@ -9,6 +9,7 @@ mod calc;
 #[cfg(test)]
 mod mathtests;
 mod hist;
+mod keyglyph;
 mod i18n;
 mod pad;
 mod setup;
