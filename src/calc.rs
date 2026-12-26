@@ -94,7 +94,7 @@ impl Angle {
             Angle::Grad => x * std::f64::consts::PI / 200.0,
         }
     }
-    fn from_rad(self, x: f64) -> f64 {
+    fn rad_to_unit(self, x: f64) -> f64 {
         match self {
             Angle::Deg => x.to_degrees(),
             Angle::Rad => x,
@@ -586,7 +586,7 @@ fn comb(n: f64, r: f64, perm: bool) -> Result<f64, CalcErr> {
     let r = if perm { r } else { r.min(n - r) };
     let mut acc = 1.0f64;
     for k in 0..r {
-        acc = acc * (n - k) as f64;
+        acc *= (n - k) as f64;
         if !perm {
             acc /= (k + 1) as f64;
         }
@@ -730,9 +730,9 @@ impl Env<'_> {
                 if !(-1.0..=1.0).contains(&x) {
                     return Err(CalcErr::TrigDomain);
                 }
-                fin(ang.from_rad(if name == "asin" { x.asin() } else { x.acos() }))
+                fin(ang.rad_to_unit(if name == "asin" { x.asin() } else { x.acos() }))
             }
-            "atan" => fin(ang.from_rad(x.atan())),
+            "atan" => fin(ang.rad_to_unit(x.atan())),
             "sinh" => fin(x.sinh()),
             "cosh" => fin(x.cosh()),
             "tanh" => fin(x.tanh()),
